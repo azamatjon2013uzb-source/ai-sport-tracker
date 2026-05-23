@@ -1,0 +1,228 @@
+// =========================
+// AI SMART SPORT TRACKER
+// YANGILANGAN SISTEMA
+// =========================
+
+// ====== KUNLIK LEVEL SISTEMASI ======
+function getDailyTargets() {
+    // Nechinchi kunligini hisoblaydi
+    let startDate = localStorage.getItem("startDate");
+
+    if (!startDate) {
+        startDate = new Date().toISOString().split('T')[0];
+        localStorage.setItem("startDate", startDate);
+    }
+
+    const start = new Date(startDate);
+    const today = new Date();
+
+    const diffTime = today - start;
+    const dayNumber = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // Har 10 kunda +10 mashq va +100m yugurish
+    let level = Math.floor((dayNumber - 1) / 10);
+
+    let exerciseTarget = 10 + (level * 10);
+    let runningTarget = 100 + (level * 100);
+
+    // Limitlar
+    if (exerciseTarget > 100) exerciseTarget = 100;
+    if (runningTarget > 10000) runningTarget = 10000;
+
+    return {
+        day: dayNumber,
+        exercise: exerciseTarget,
+        running: runningTarget
+    };
+}
+
+const targets = getDailyTargets();
+
+// =========================
+// HISTORY YARATISH
+// =========================
+if (!historyData[todayKey]) {
+    historyData[todayKey] = {
+        anjuman: 0,
+        otirish: 0,
+        press: 0,
+        yugurish: 0,
+        completed: false
+    };
+}
+
+// =========================
+// UI YANGILASH
+// =========================
+function updateUI() {
+    let data = historyData[todayKey];
+
+    const types = ['anjuman', 'otirish', 'press'];
+
+    types.forEach(t => {
+
+        document.getElementById(`cnt-${t}`).innerText =
+            `${data[t]} / ${targets.exercise}`;
+
+        let row = document.getElementById(`row-${t}`);
+
+        // className emas classList ishlatamiz
+        row.classList.remove("completed");
+
+        if (data[t] >= targets.exercise) {
+            row.classList.add("completed");
+        }
+    });
+
+    document.getElementById('cnt-yugurish').innerText =
+        `${Math.round(data.yugurish)} / ${targets.running} m`;
+
+    const runRow = document.getElementById('row-yugurish');
+
+    runRow.classList.remove("completed");
+
+    if (data.yugurish >= targets.running) {
+        runRow.classList.add("completed");
+    }
+
+    // KUN INFO
+    document.getElementById("monthTitle").innerText =
+        `Kun ${targets.day} | Mashq: ${targets.exercise} ta | Yugurish: ${targets.running}m`;
+
+    checkGlobalStatus();
+}
+
+// =========================
+// GLOBAL STATUS
+// =========================
+function checkGlobalStatus() {
+
+    let d = historyData[todayKey];
+
+    if (
+        d.anjuman >= targets.exercise &&
+        d.otirish >= targets.exercise &&
+        d.press >= targets.exercise &&
+        d.yugurish >= targets.running
+    ) {
+
+        if (!d.completed) {
+
+            d.completed = true;
+
+            playTone(800, 0.5);
+
+            localStorage.setItem(
+                'aiWorkoutHistory',
+                JSON.stringify(historyData)
+            );
+
+            generateCalendar();
+        }
+    }
+}
+
+// =========================
+// GPS FILTER
+// =========================
+function toggleGPS() {
+
+    const btn = document.getElementById('gpsBtn');
+
+    if (watchId === null) {
+
+        if (!navigator.geolocation) {
+            return alert("GPS topilmadi");
+        }
+
+        btn.innerText = "Yugurish yozilmoqda...";
+        btn.classList.add('tracking');
+
+        lastGpsCoords = null;
+
+        watchId = navigator.geolocation.watchPosition(position => {
+
+            let lat = position.coords.latitude;
+            let lon = position.coords.longitude;
+
+            if (lastGpsCoords) {
+
+                let distance = calculateDistance(
+                    lastGpsCoords.lat,
+                    lastGpsCoords.lon,
+                    lat,
+                    lon
+                );
+
+                // GPS sakrashlarini filter
+                if (distance > 2 && distance < 20) {
+
+                    historyData[todayKey].yugurish += distance;
+
+                    // LIMIT
+                    if (historyData[todayKey].yugurish >= targets.running) {
+
+                        historyData[todayKey].yugurish =
+                            targets.running;
+
+                        playTone(500, 0.4);
+
+                        toggleGPS();
+                    }
+
+                    localStorage.setItem(
+                        'aiWorkoutHistory',
+                        JSON.stringify(historyData)
+                    );
+
+                    updateUI();
+                }
+            }
+
+            lastGpsCoords = { lat, lon };
+
+        }, err => console.log(err), {
+            enableHighAccuracy: true
+        });
+
+    } else {
+
+        navigator.geolocation.clearWatch(watchId);
+
+        watchId = null;
+
+        btn.innerText = "GPS Yoqish";
+
+        btn.classList.remove('tracking');
+    }
+}
+
+// =========================
+// SANASH
+// =========================
+function countItem() {
+
+    if (
+        historyData[todayKey][currentExercise]
+        < targets.exercise
+    ) {
+
+        historyData[todayKey][currentExercise]++;
+
+        playTone(440, 0.1);
+
+        if (
+            historyData[todayKey][currentExercise]
+            === targets.exercise
+        ) {
+            playTone(600, 0.4);
+        }
+
+        localStorage.setItem(
+            'aiWorkoutHistory',
+            JSON.stringify(historyData)
+        );
+
+        updateUI();
+    }
+}
